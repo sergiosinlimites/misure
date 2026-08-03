@@ -1,13 +1,7 @@
-<%# locals: (outflows_data:, period:) %>
+<%# locals: (outflows_data:, period:, display_currency: Current.family.currency) %>
 <div id="outflows-donut-section">
   <div class="flex justify-end items-center gap-4 px-4 mb-4">
-    <%= form_with url: root_path, method: :get, data: { controller: "auto-submit-form", turbo_frame: "_top" } do |form| %>
-      <%= form.select :period,
-                Period.as_options,
-                { selected: period.key },
-                data: { "auto-submit-form-target": "auto" },
-                class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm pr-7 cursor-pointer text-primary focus:outline-hidden focus:ring-0" %>
-    <% end %>
+    <%= render "pages/dashboard/period_selector", period: period, display_currency: display_currency %>
   </div>
 
   <div class="px-4">

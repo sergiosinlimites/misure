@@ -2,6 +2,7 @@ class PagesController < ApplicationController
   include Periodable
 
   skip_authentication only: %i[redis_configuration_error privacy terms]
+  before_action :set_display_currency, only: %i[dashboard category_transactions]
   before_action :ensure_intro_guest!, only: :intro
 
   def dashboard
@@ -9,19 +10,17 @@ class PagesController < ApplicationController
       redirect_to chats_path and return
     end
 
-    @balance_sheet = Current.family.balance_sheet
-    @investment_statement = Current.family.investment_statement
+    @balance_sheet = Current.family.balance_sheet(currency: @display_currency)
+    @investment_statement = Current.family.investment_statement(currency: @display_currency)
     @accounts = Current.user.accessible_accounts.visible.with_attached_logo
 
-    family_currency = Current.family.currency
-
     # Use IncomeStatement for all cashflow data (now includes categorized trades)
-    income_statement = Current.family.income_statement
+    income_statement = Current.family.income_statement(currency: @display_currency)
     income_totals = income_statement.income_totals(period: @period)
     expense_totals = income_statement.expense_totals(period: @period)
     net_totals = income_statement.net_category_totals(period: @period)
 
-    @cashflow_sankey_data = build_cashflow_sankey_data(net_totals, income_totals, expense_totals, family_currency)
+    @cashflow_sankey_data = build_cashflow_sankey_data(net_totals, income_totals, expense_totals, @display_currency)
     @outflows_data = build_outflows_donut_data(net_totals)
 
     @dashboard_sections = build_dashboard_sections
@@ -39,6 +38,24 @@ class PagesController < ApplicationController
     else
       head :unprocessable_entity
     end
+  end
+
+  def category_transactions
+    @classification = params[:classification].presence_in(%w[income expense]) || "expense"
+    @category = dashboard_category_from_param(params[:category_id])
+    @transactions = dashboard_category_transactions(@category, @classification)
+    @transactions_count = @transactions.size
+    @transactions_total = dashboard_transactions_total(@transactions)
+
+    render partial: "pages/dashboard/category_transactions", locals: {
+      category: @category,
+      classification: @classification,
+      transactions: @transactions,
+      transactions_count: @transactions_count,
+      transactions_total: @transactions_total,
+      period: @period,
+      display_currency: @display_currency
+    }
   end
 
   def changelog
@@ -83,13 +100,25 @@ class PagesController < ApplicationController
       end
     end
 
+    def set_display_currency
+      @display_currency = normalize_currency(params[:display_currency]) || Current.family.currency
+    end
+
+    def normalize_currency(currency)
+      return nil if currency.blank?
+
+      Money::Currency.new(currency).iso_code
+    rescue Money::Currency::UnknownCurrencyError
+      nil
+    end
+
     def build_dashboard_sections
       all_sections = [
         {
           key: "cashflow_sankey",
           title: "pages.dashboard.cashflow_sankey.title",
           partial: "pages/dashboard/cashflow_sankey",
-          locals: { sankey_data: @cashflow_sankey_data, period: @period },
+          locals: { sankey_data: @cashflow_sankey_data, period: @period, display_currency: @display_currency },
           visible: @accounts.any?,
           collapsible: true
         },
@@ -97,7 +126,7 @@ class PagesController < ApplicationController
           key: "outflows_donut",
           title: "pages.dashboard.outflows_donut.title",
           partial: "pages/dashboard/outflows_donut",
-          locals: { outflows_data: @outflows_data, period: @period },
+          locals: { outflows_data: @outflows_data, period: @period, display_currency: @display_currency },
           visible: @accounts.any? && @outflows_data[:categories].present?,
           collapsible: true
         },
@@ -105,7 +134,7 @@ class PagesController < ApplicationController
           key: "investment_summary",
           title: "pages.dashboard.investment_summary.title",
           partial: "pages/dashboard/investment_summary",
-          locals: { investment_statement: @investment_statement, period: @period },
+          locals: { investment_statement: @investment_statement, period: @period, display_currency: @display_currency },
           visible: @accounts.any? && @investment_statement.investment_accounts.any?,
           collapsible: true
         },
@@ -113,7 +142,7 @@ class PagesController < ApplicationController
           key: "net_worth_chart",
           title: "pages.dashboard.net_worth_chart.title",
           partial: "pages/dashboard/net_worth_chart",
-          locals: { balance_sheet: @balance_sheet, period: @period },
+          locals: { balance_sheet: @balance_sheet, period: @period, display_currency: @display_currency },
           visible: @accounts.any?,
           collapsible: true
         },
@@ -150,9 +179,15 @@ class PagesController < ApplicationController
       links = []
       node_indices = {}
 
-      add_node = ->(unique_key, display_name, value, percentage, color) {
+      add_node = ->(unique_key, display_name, value, percentage, color, metadata = {}) {
         node_indices[unique_key] ||= begin
-          nodes << { name: display_name, value: value.to_f.round(2), percentage: percentage.to_f.round(1), color: color }
+          nodes << {
+            name: display_name,
+            value: value.to_f.round(2),
+            percentage: percentage.to_f.round(1),
+            color: color,
+            clickable: false
+          }.merge(metadata)
           nodes.size - 1
         end
       }
@@ -261,7 +296,14 @@ class PagesController < ApplicationController
         opposite_subs = all_subs.select { |s| s[:net_direction] != matching_direction }
 
         if same_side_subs.any?
-          parent_idx = add_node.call(node_key, ct.category.name, val, percentage, color)
+          parent_idx = add_node.call(
+            node_key,
+            ct.category.name,
+            val,
+            percentage,
+            color,
+            sankey_category_metadata(ct.category, prefix)
+          )
 
           if flow_direction == :inbound
             links << { source: parent_idx, target: cash_flow_idx, value: val, color: color, percentage: percentage }
@@ -274,7 +316,14 @@ class PagesController < ApplicationController
             sub_pct = val.zero? ? 0 : (sub_val / val * 100).round(1)
             sub_color = sub[:category].color.presence || color
             sub_key = "#{prefix}_sub_#{sub[:category].id}"
-            sub_idx = add_node.call(sub_key, sub[:category].name, sub_val, sub_pct, sub_color)
+            sub_idx = add_node.call(
+              sub_key,
+              sub[:category].name,
+              sub_val,
+              sub_pct,
+              sub_color,
+              sankey_category_metadata(sub[:category], prefix)
+            )
 
             if flow_direction == :inbound
               links << { source: sub_idx, target: parent_idx, value: sub_val, color: sub_color, percentage: sub_pct }
@@ -283,7 +332,14 @@ class PagesController < ApplicationController
             end
           end
         else
-          idx = add_node.call(node_key, ct.category.name, val, percentage, color)
+          idx = add_node.call(
+            node_key,
+            ct.category.name,
+            val,
+            percentage,
+            color,
+            sankey_category_metadata(ct.category, prefix)
+          )
 
           if flow_direction == :inbound
             links << { source: idx, target: cash_flow_idx, value: val, color: color, percentage: percentage }
@@ -301,7 +357,14 @@ class PagesController < ApplicationController
           sub_pct = total.zero? ? 0 : (sub_val / total * 100).round(1)
           sub_color = sub[:category].color.presence || color
           sub_key = "#{opposite_prefix}_sub_#{sub[:category].id}"
-          sub_idx = add_node.call(sub_key, sub[:category].name, sub_val, sub_pct, sub_color)
+          sub_idx = add_node.call(
+            sub_key,
+            sub[:category].name,
+            sub_val,
+            sub_pct,
+            sub_color,
+            sankey_category_metadata(sub[:category], opposite_prefix)
+          )
 
           # Opposite direction: if parent is outbound (expense), this sub is inbound (income)
           if flow_direction == :inbound
@@ -334,6 +397,76 @@ class PagesController < ApplicationController
         end
 
       { categories: categories, total: total.to_f.round(2), currency: net_totals.currency, currency_symbol: currency_symbol }
+    end
+
+    def sankey_category_metadata(category, classification)
+      {
+        category_id: dashboard_category_identifier(category),
+        category_name: category.name,
+        classification: classification,
+        clickable: !category.other_investments?
+      }
+    end
+
+    def dashboard_category_identifier(category)
+      return category.id if category.persisted?
+      return "uncategorized" if category.uncategorized?
+      return "other_investments" if category.other_investments?
+
+      category.name.parameterize
+    end
+
+    def dashboard_category_from_param(category_id)
+      case category_id.to_s
+      when "uncategorized"
+        Current.family.categories.uncategorized
+      when "other_investments"
+        Current.family.categories.other_investments
+      else
+        Current.family.categories.find(category_id)
+      end
+    end
+
+    def dashboard_category_transactions(category, classification)
+      scope = Transaction
+        .joins(entry: :account)
+        .includes({ entry: :account }, :category, :merchant)
+        .where(accounts: { id: Current.user.finance_accounts.select(:id), status: [ "draft", "active" ] })
+        .where(entries: { date: @period.date_range, excluded: false })
+        .merge(Entry.excluding_split_parents)
+        .excluding_pending
+        .where.not(kind: Transaction::BUDGET_EXCLUDED_KINDS)
+        .where(
+          "transactions.investment_activity_label IS NULL OR transactions.investment_activity_label NOT IN (?)",
+          Transaction::INTERNAL_MOVEMENT_LABELS
+        )
+
+      scope = if classification == "income"
+        scope.where("entries.amount < 0 AND transactions.kind != ?", "investment_contribution")
+      else
+        scope.where("transactions.kind = ? OR entries.amount >= 0", "investment_contribution")
+      end
+
+      scope = if category.synthetic?
+        scope.where(transactions: { category_id: nil })
+      else
+        category_ids = [ category.id, *category.subcategories.pluck(:id) ]
+        scope.where(transactions: { category_id: category_ids })
+      end
+
+      scope
+        .merge(Entry.reverse_chronological)
+        .limit(25)
+        .to_a
+    end
+
+    def dashboard_transactions_total(transactions)
+      total = transactions.sum do |transaction|
+        entry = transaction.entry
+        entry.amount_money.abs.exchange_to(@display_currency, date: entry.date, fallback_rate: 1).amount
+      end
+
+      Money.new(total, @display_currency)
     end
 
     def ensure_intro_guest!

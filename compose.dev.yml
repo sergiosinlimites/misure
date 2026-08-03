@@ -1,0 +1,43 @@
+# Docker Compose for local development services only.
+# Runs PostgreSQL and Redis in isolated containers so they don't
+# interfere with other databases on the host machine.
+#
+# Usage:
+#   docker compose -f compose.dev.yml up -d    # start services
+#   docker compose -f compose.dev.yml down      # stop services
+#   docker compose -f compose.dev.yml down -v   # stop and delete all data
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    ports:
+      - "5433:5432"   # host port 5433 to avoid conflicts with system PostgreSQL
+    volumes:
+      - sure-dev-postgres:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: sure_user
+      POSTGRES_PASSWORD: sure_password
+      POSTGRES_DB: sure_development
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U sure_user -d sure_development" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:latest
+    restart: unless-stopped
+    ports:
+      - "6380:6379"   # host port 6380 to avoid conflicts with any system Redis
+    volumes:
+      - sure-dev-redis:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  sure-dev-postgres:
+  sure-dev-redis:

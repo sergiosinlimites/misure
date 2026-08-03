@@ -245,4 +245,79 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-category='category-#{subcategory_movies.id}']", text: /^Movies/
     assert_select "tr[data-category='category-#{subcategory_games.id}']", text: /^Games/
   end
+
+  test "reports breakdown and export exclude all transfer kinds" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+
+    account = @family.accounts.first
+    real_expense_category = @family.categories.create!(name: "Real Food")
+    transfer_category = @family.categories.create!(name: "Transfer Noise")
+
+    create_transaction(account: account, name: "Paycheck", amount: -1000)
+    create_transaction(account: account, name: "Groceries", amount: 200, category: real_expense_category)
+    Transaction::TRANSFER_KINDS.each_with_index do |kind, index|
+      create_transaction(account: account, name: "Transfer #{kind}", amount: 1000 + index, category: transfer_category, kind: kind)
+    end
+
+    get reports_path(
+      period_type: :custom,
+      start_date: Date.current.beginning_of_month,
+      end_date: Date.current.end_of_month
+    )
+
+    assert_response :ok
+    assert_includes response.body, "Real Food"
+    assert_not_includes response.body, "Transfer Noise"
+
+    get export_transactions_reports_path(
+      format: :csv,
+      period_type: :custom,
+      start_date: Date.current.beginning_of_month,
+      end_date: Date.current.end_of_month
+    )
+
+    assert_response :ok
+    assert_includes response.body, "Real Food"
+    assert_not_includes response.body, "Transfer Noise"
+  end
+
+  test "monthly report defaults to current partial month and shows previous navigation control" do
+    travel_to(Date.new(2026, 8, 2)) do
+      get reports_path(period_type: :monthly)
+      assert_response :ok
+      assert_select "a[href*='period_type=monthly'][href*='start_date=2026-07-01']", minimum: 1
+    end
+  end
+
+  test "monthly report next month control disabled at current partial month" do
+    travel_to(Date.new(2026, 8, 2)) do
+      get reports_path(period_type: :monthly)
+      assert_response :ok
+      # No enabled link to September; a disabled span is rendered instead
+      assert_select "a[href*='period_type=monthly'][href*='start_date=2026-09-01']", false
+      assert_select "[aria-disabled=true]", minimum: 1
+    end
+  end
+
+  test "monthly report selected june shows prev to may and next to july" do
+    get reports_path(period_type: :monthly, start_date: "2026-06-01", end_date: "2026-06-30")
+    assert_response :ok
+    assert_select "a[href*='period_type=monthly'][href*='start_date=2026-05-01']", minimum: 1
+    assert_select "a[href*='period_type=monthly'][href*='start_date=2026-07-01']", minimum: 1
+  end
+
+  test "monthly report clamps crafted future month to current month" do
+    travel_to(Date.new(2026, 8, 2)) do
+      get reports_path(period_type: :monthly, start_date: "2026-09-01", end_date: "2026-09-30")
+      assert_response :ok
+      assert_not_includes response.body, "Sep 1, 2026"
+    end
+  end
+
+  test "custom period does not show monthly navigation controls" do
+    get reports_path(period_type: :custom, start_date: "2026-06-01", end_date: "2026-06-30")
+    assert_response :ok
+    assert_select "a[href*='period_type=monthly'][href*='start_date=2026-05-01']", false
+    assert_select "a[href*='period_type=monthly'][href*='start_date=2026-07-01']", false
+  end
 end

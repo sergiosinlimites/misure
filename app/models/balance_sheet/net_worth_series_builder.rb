@@ -1,14 +1,15 @@
 class BalanceSheet::NetWorthSeriesBuilder
-  def initialize(family, user: nil)
+  def initialize(family, user: nil, currency: nil)
     @family = family
     @user = user
+    @currency = currency.presence || family.currency
   end
 
   def net_worth_series(period: Period.last_30_days)
     Rails.cache.fetch(cache_key(period)) do
       builder = Balance::ChartSeriesBuilder.new(
         account_ids: visible_account_ids,
-        currency: family.currency,
+        currency: currency,
         period: period,
         favorable_direction: "up"
       )
@@ -18,7 +19,7 @@ class BalanceSheet::NetWorthSeriesBuilder
   end
 
   private
-    attr_reader :family, :user
+    attr_reader :family, :user, :currency
 
     def visible_account_ids
       @visible_account_ids ||= begin
@@ -34,6 +35,7 @@ class BalanceSheet::NetWorthSeriesBuilder
         "balance_sheet_net_worth_series",
         user&.id,
         shares_version,
+        currency,
         period.start_date,
         period.end_date
       ].compact.join("_")

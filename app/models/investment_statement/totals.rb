@@ -1,7 +1,8 @@
 class InvestmentStatement::Totals
-  def initialize(family, trades_scope:)
+  def initialize(family, trades_scope:, currency: nil)
     @family = family
     @trades_scope = trades_scope
+    @currency = currency.presence || family.currency
   end
 
   def call
@@ -50,7 +51,7 @@ class InvestmentStatement::Totals
     def sql_params
       {
         family_id: @family.id,
-        target_currency: @family.currency
+          target_currency: @currency
       }
     end
 end

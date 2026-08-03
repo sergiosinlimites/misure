@@ -1,0 +1,46 @@
+<%# locals: (period:, display_currency: Current.family.currency) %>
+
+<%= form_with url: root_path,
+              method: :get,
+              data: { controller: "dashboard-period-selector", turbo_frame: "_top" },
+              class: "flex flex-wrap justify-end items-center gap-2" do |form| %>
+  <%= form.hidden_field :display_currency, value: display_currency %>
+
+  <%= form.select :period,
+        Period.as_options_with_custom,
+        { selected: period.key || "custom" },
+        data: {
+          dashboard_period_selector_target: "period",
+          action: "change->dashboard-period-selector#change"
+        },
+        class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm pr-7 cursor-pointer text-primary focus:outline-hidden focus:ring-0" %>
+
+  <div
+    class="flex items-center gap-2 <%= "hidden" if period.key.present? %>"
+    data-dashboard-period-selector-target="customFields">
+    <%= form.date_field :start_date,
+          value: period.start_date,
+          max: Date.current,
+          aria: { label: t("pages.dashboard.period.start_date", default: "Start date") },
+          data: {
+            dashboard_period_selector_target: "startDate",
+            action: "change->dashboard-period-selector#submitCustom"
+          },
+          class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm text-primary focus:outline-hidden focus:ring-0" %>
+
+    <span class="text-secondary text-sm">–</span>
+
+    <%= form.date_field :end_date,
+          value: period.end_date,
+          max: Date.current,
+          aria: { label: t("pages.dashboard.period.end_date", default: "End date") },
+          data: {
+            dashboard_period_selector_target: "endDate",
+            action: "change->dashboard-period-selector#submitCustom"
+          },
+          class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm text-primary focus:outline-hidden focus:ring-0" %>
+
+    <%= form.submit t("pages.dashboard.period.apply", default: "Apply"),
+          class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm cursor-pointer text-primary hover:bg-container-inset" %>
+  </div>
+<% end %>

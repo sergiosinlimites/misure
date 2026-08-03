@@ -43,6 +43,118 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller='sankey-chart']"
   end
 
+  test "dashboard supports last 60 days period option" do
+    get root_path, params: { period: "last_60_days" }
+
+    assert_response :ok
+    assert_select "select[name='period'] option[value='last_60_days'][selected]", text: "60D"
+  end
+
+  test "dashboard supports custom period range" do
+    start_date = 45.days.ago.to_date
+    end_date = 10.days.ago.to_date
+
+    get root_path, params: { period: "custom", start_date: start_date, end_date: end_date }
+
+    assert_response :ok
+    assert_select "select[name='period'] option[value='custom'][selected]"
+    assert_select "input[name='start_date'][value='#{start_date}']"
+    assert_select "input[name='end_date'][value='#{end_date}']"
+  end
+
+  test "dashboard falls back on invalid custom period range" do
+    get root_path, params: { period: "custom", start_date: Date.current, end_date: 1.day.ago.to_date }
+
+    assert_response :ok
+    assert_select "select[name='period'] option[value='last_30_days'][selected]"
+  end
+
+  test "category transactions renders matching expense details" do
+    category = @family.categories.create!(name: "Dining", color: "#FF5733", lucide_icon: "utensils")
+    matching_entry = create_transaction(
+      account: accounts(:depository),
+      name: "Dinner",
+      amount: 42,
+      category: category,
+      date: Date.current
+    )
+    create_transaction(
+      account: accounts(:depository),
+      name: "Old dinner",
+      amount: 99,
+      category: category,
+      date: 90.days.ago.to_date
+    )
+
+    get dashboard_category_transactions_path,
+      params: {
+        period: "custom",
+        start_date: 7.days.ago.to_date,
+        end_date: Date.current,
+        category_id: category.id,
+        classification: "expense",
+        display_currency: "USD"
+      }
+
+    assert_response :ok
+    assert_includes response.body, category.name
+    assert_includes response.body, matching_entry.name
+    assert_not_includes response.body, "Old dinner"
+  end
+
+  test "category transactions exclude transfer kinds" do
+    category = @family.categories.create!(name: "Internal Transfers", color: "#444CE7", lucide_icon: "repeat")
+    create_transaction(
+      account: accounts(:depository),
+      name: "Real expense",
+      amount: 42,
+      category: category,
+      date: Date.current
+    )
+    Transaction::TRANSFER_KINDS.each_with_index do |kind, index|
+      create_transaction(
+        account: accounts(:depository),
+        name: "Transfer #{kind}",
+        amount: 500 + index,
+        category: category,
+        kind: kind,
+        date: Date.current
+      )
+    end
+
+    get dashboard_category_transactions_path,
+      params: {
+        period: "custom",
+        start_date: 7.days.ago.to_date,
+        end_date: Date.current,
+        category_id: category.id,
+        classification: "expense",
+        display_currency: "USD"
+      }
+
+    assert_response :ok
+    assert_includes response.body, "Real expense"
+    Transaction::TRANSFER_KINDS.each do |kind|
+      assert_not_includes response.body, "Transfer #{kind}"
+    end
+  end
+
+  test "dashboard net worth headline uses current balance sheet total" do
+    @family.accounts.create!(
+      owner: @user,
+      name: "Current-only cash",
+      balance: 12_345,
+      currency: @family.currency,
+      accountable: Depository.new
+    )
+    expected_net_worth = @family.balance_sheet(user: @user).net_worth_money.format
+
+    get root_path
+
+    assert_response :ok
+    assert_select "#net-worth-chart p.text-3xl", text: expected_net_worth
+  end
+
   test "changelog" do
     VCR.use_cassette("git_repository_provider/fetch_latest_release_notes") do
       get changelog_path

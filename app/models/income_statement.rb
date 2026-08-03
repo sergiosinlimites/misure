@@ -5,11 +5,12 @@ class IncomeStatement
 
   monetize :median_expense, :median_income
 
-  attr_reader :family, :user
+  attr_reader :family, :user, :currency
 
-  def initialize(family, user: nil)
+  def initialize(family, user: nil, currency: nil)
     @family = family
     @user = user || Current.user
+    @currency = currency.presence || family.currency
   end
 
   def totals(transactions_scope: nil, date_range:)
@@ -24,8 +25,8 @@ class IncomeStatement
 
     ScopeTotals.new(
       transactions_count: result.sum(&:transactions_count),
-      income_money: Money.new(total_income, family.currency),
-      expense_money: Money.new(total_expense, family.currency)
+      income_money: Money.new(total_income, currency),
+      expense_money: Money.new(total_expense, currency)
     )
   end
 
@@ -79,12 +80,12 @@ class IncomeStatement
 
     net_expense_categories = raw_expense_categories.map do |r|
       weight = total_net_expense.zero? ? 0 : (r[:total].to_f / total_net_expense) * 100
-      CategoryTotal.new(category: r[:category], total: r[:total], currency: family.currency, weight: weight)
+      CategoryTotal.new(category: r[:category], total: r[:total], currency: currency, weight: weight)
     end
 
     net_income_categories = raw_income_categories.map do |r|
       weight = total_net_income.zero? ? 0 : (r[:total].to_f / total_net_income) * 100
-      CategoryTotal.new(category: r[:category], total: r[:total], currency: family.currency, weight: weight)
+      CategoryTotal.new(category: r[:category], total: r[:total], currency: currency, weight: weight)
     end
 
     NetCategoryTotals.new(
@@ -92,7 +93,7 @@ class IncomeStatement
       net_income_categories: net_income_categories,
       total_net_expense: total_net_expense,
       total_net_income: total_net_income,
-      currency: family.currency
+      currency: currency
     )
   end
 
@@ -160,7 +161,7 @@ class IncomeStatement
         CategoryTotal.new(
           category: category,
           total: category_total,
-          currency: family.currency,
+          currency: currency,
           weight: weight,
         )
       end
@@ -168,7 +169,7 @@ class IncomeStatement
       PeriodTotal.new(
         classification: classification,
         total: category_totals.reject { |ct| ct.category.subcategory? }.sum(&:total),
-        currency: family.currency,
+        currency: currency,
         category_totals: category_totals
       )
     end
@@ -176,15 +177,15 @@ class IncomeStatement
     def family_stats(interval: "month")
       @family_stats ||= {}
       @family_stats[interval] ||= Rails.cache.fetch([
-        "income_statement", "family_stats", family.id, user&.id, interval, included_account_ids_hash, family.entries_cache_version
-      ]) { FamilyStats.new(family, interval:, account_ids: included_account_ids).call }
+        "income_statement", "family_stats", family.id, user&.id, currency, interval, included_account_ids_hash, family.entries_cache_version
+      ]) { FamilyStats.new(family, interval:, account_ids: included_account_ids, currency: currency).call }
     end
 
     def category_stats(interval: "month")
       @category_stats ||= {}
       @category_stats[interval] ||= Rails.cache.fetch([
-        "income_statement", "category_stats", family.id, user&.id, interval, included_account_ids_hash, family.entries_cache_version
-      ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids).call }
+        "income_statement", "category_stats", family.id, user&.id, currency, interval, included_account_ids_hash, family.entries_cache_version
+      ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids, currency: currency).call }
     end
 
     def included_account_ids
@@ -199,11 +200,11 @@ class IncomeStatement
       sql_hash = Digest::MD5.hexdigest(transactions_scope.to_sql)
 
       Rails.cache.fetch([
-        "income_statement", "totals_query", "v2", family.id, user&.id, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, family.entries_cache_version
-      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids).call }
+        "income_statement", "totals_query", "v2", family.id, user&.id, currency, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, family.entries_cache_version
+      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids, currency: currency).call }
     end
 
     def monetizable_currency
-      family.currency
+      currency
     end
 end

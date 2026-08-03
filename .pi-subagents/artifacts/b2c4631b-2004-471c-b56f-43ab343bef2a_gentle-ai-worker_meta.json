@@ -1,0 +1,125 @@
+{
+  "runId": "b2c4631b-2004-471c-b56f-43ab343bef2a",
+  "agent": "gentle-ai-worker",
+  "task": "You are a delegated subagent running from a fork of the parent session. Treat the inherited conversation as reference-only context, not a live thread to continue. Do not continue or answer prior messages as if they are waiting for a reply. Your sole job is to execute the task below and return a focused result for that task using your tools.\n\nTask:\nImplement Change C2: monthly report navigation in the active worktree. You are the sole writer. Do not commit. Preserve all pre-existing uncommitted user changes; inspect `git diff` scope before editing and do not revert unrelated dashboard/multi-currency/transfer work.\n\nUser decision: Monthly Reports should default to the CURRENT PARTIAL month (keep existing default behavior), but add previous/next month navigation controls so the user can move month by month. Allow viewing the current partial month. Disable/clamp any navigation into the FUTURE beyond the current calendar month.\n\nCurrent behavior (already in repo, dirty worktree):\n- `app/controllers/reports_controller.rb:92-102` reads `period_type` and explicit `start_date`/`end_date` params.\n- `default_start_date` (`:227-235`) and `default_end_date` (`:247-253`) set Monthly to `Date.current.beginning_of_month`..`Date.current.end_of_month`.\n- `build_previous_period` (`:259-264`) computes previous period by duration, NOT by calendar month. For Monthly it must compare against the previous calendar month (1..last day), not same-duration range.\n- `app/views/reports/index.html.erb:31-61` renders period tabs only, no prev/next controls. Custom date inputs only show when `@period_type == :custom` (`:67-83`).\n- Period display at `:86-90`.\n- `app/models/period.rb:31-41` already has `current_month`/`last_month` concepts (current month ends at Date.current).\n\nRequired implementation:\n1. In `ReportsController`:\n   - Keep Monthly default = current partial month (beginning_of_month..Date.current).\n   - Honor explicit `start_date`/`end_date` for monthly (already done).\n   - Add a server-side clamp: if monthly params produce an end_date after Date.current.end_of_month, normalize to current month. Do not allow future months.\n   - Fix `build_previous_period` so that WHEN `@period_type == :monthly`, the previous period is the previous calendar month (first day to last day of that month), regardless of current month being partial. Keep existing duration-based logic for other period types.\n2. In `app/views/reports/index.html.erb`:\n   - For Monthly only, render previous/next month navigation controls near the period display.\n   - Use bookmarkable query params: `?period_type=monthly&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD` computed from the selected month.\n   - Previous = selected month - 1 calendar month (full month start..end).\n   - Next = selected month + 1 calendar month (full month start..end), but DISABLE the Next control when the next month starts after the current calendar month (i.e., cannot go beyond current month). Use a disabled link/button, not just missing.\n   - Do NOT show these controls for Custom or other period types.\n3. Add a small helper method (in `app/helpers/reports_helper.rb` or the controller) to compute prev/next month date pairs and a \"next disabled\" flag, to keep the view clean.\n4. Add localizations in `config/locales/views/reports/en.yml` and `es.yml`:\n   - `previous_month`, `next_month`, `current_month` (label/aria), e.g. \"Previous month\" / \"Mes anterior\", \"Next month\" / \"Mes siguiente\".\n5. Tests in `test/controllers/reports_controller_test.rb`:\n   - Freeze date to Aug 2, 2026 (use `travel_to`): `GET /reports?period_type=monthly` renders Aug 1..Aug 2 current partial month (existing default still works).\n   - Selected June via explicit params (`start_date=2026-06-01&end_date=2026-06-30`): renders June; Previous link points to May; Next link points to July and is enabled.\n   - Selected August (current partial): Previous link points to July; Next link is DISABLED (cannot go to September).\n   - Crafted future URL (`start_date=2026-09-01&end_date=2026-09-30` on Aug 2): server clamps to current month (Aug) rather than showing September.\n   - Previous-period for selected July 2026 compares against Jun 1..Jun 30 (assert `@previous_period` start/end or a summary value consistent with June, not May 31..Jun 30).\n   - Custom period still renders date inputs and NO monthly prev/next controls.\n\nStrict TDD:\n- RED: add the tests first, run `DB_HOST=127.0.0.1 DB_PORT=5433 POSTGRES_USER=sure_user POSTGRES_PASSWORD=sure_password POSTGRES_DB=sure_test bin/rails test test/controllers/reports_controller_test.rb` and show failures.\n- GREEN: implement minimal code, rerun, show pass.\n- REFACTOR: extract helper, rerun.\n\nDo not touch investment code, balance sheet, or income statement semantics. Do not change CSV generation. Do not commit. Return changed files, RED/GREEN command outcomes, residual risks, and confirm no commit.\n\nSkill resolution: none. Save significant discoveries to Engram project `sure` if available.\n\n## Acceptance Contract\nAcceptance level: checked\nCompletion is not accepted from prose alone. End with a structured acceptance report.\n\nCriteria:\n- criterion-1: Implement the requested change without widening scope\n- criterion-2: Return evidence sufficient for an independent acceptance review\n\nRequired evidence: changed-files, tests-added, commands-run, residual-risks, no-staged-files, validation-output\n\nReview gate: required by reviewer.\n\nFinish with a fenced JSON block tagged `acceptance-report` in this shape:\nUse empty arrays when no items apply; array fields contain strings unless object entries are shown.\n`criteriaSatisfied[].status` must be exactly one of: satisfied, not-satisfied, not-applicable.\n`commandsRun[].result` must be exactly one of: passed, failed, not-run.\n`manualNotes` and `notes` are optional strings; an empty string means no note and does not satisfy `manual-notes` evidence.\n```acceptance-report\n{\n  \"criteriaSatisfied\": [\n    {\n      \"id\": \"criterion-1\",\n      \"status\": \"satisfied\",\n      \"evidence\": \"specific proof\"\n    },\n    {\n      \"id\": \"criterion-2\",\n      \"status\": \"satisfied\",\n      \"evidence\": \"specific proof\"\n    }\n  ],\n  \"changedFiles\": [\n    \"src/file.ts\"\n  ],\n  \"testsAddedOrUpdated\": [\n    \"test/file.test.ts\"\n  ],\n  \"commandsRun\": [\n    {\n      \"command\": \"command\",\n      \"result\": \"passed\",\n      \"summary\": \"short result\"\n    }\n  ],\n  \"validationOutput\": [\n    \"validation output or concise summary\"\n  ],\n  \"residualRisks\": [\n    \"none\"\n  ],\n  \"noStagedFiles\": true,\n  \"diffSummary\": \"short description of the diff\",\n  \"reviewFindings\": [\n    \"blocker: file.ts:12 - issue found, or no blockers\"\n  ],\n  \"manualNotes\": \"anything else the parent should know\"\n}\n```",
+  "exitCode": 1,
+  "model": "openai-codex/gpt-5.5",
+  "attemptedModels": [
+    "openai-codex/gpt-5.5"
+  ],
+  "modelAttempts": [
+    {
+      "model": "openai-codex/gpt-5.5",
+      "success": false,
+      "exitCode": 1,
+      "error": "Codex error: The usage limit has been reached",
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "turns": 1
+      }
+    }
+  ],
+  "error": "Codex error: The usage limit has been reached",
+  "acceptance": {
+    "status": "rejected",
+    "evidenceStatus": "rejected",
+    "explicit": true,
+    "effectiveAcceptance": {
+      "level": "checked",
+      "explicit": true,
+      "inferredReason": [
+        "async write-capable or risky run"
+      ],
+      "criteria": [
+        {
+          "id": "criterion-1",
+          "must": "Implement the requested change without widening scope",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "residual-risks",
+            "no-staged-files",
+            "validation-output"
+          ],
+          "severity": "required"
+        },
+        {
+          "id": "criterion-2",
+          "must": "Return evidence sufficient for an independent acceptance review",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "residual-risks",
+            "no-staged-files",
+            "validation-output"
+          ],
+          "severity": "required"
+        }
+      ],
+      "evidence": [
+        "changed-files",
+        "tests-added",
+        "commands-run",
+        "residual-risks",
+        "no-staged-files",
+        "validation-output"
+      ],
+      "verify": [],
+      "review": {
+        "agent": "reviewer",
+        "required": true
+      },
+      "stopRules": []
+    },
+    "inferredReason": [
+      "async write-capable or risky run"
+    ],
+    "criteria": [
+      {
+        "id": "criterion-1",
+        "must": "Implement the requested change without widening scope",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "residual-risks",
+          "no-staged-files",
+          "validation-output"
+        ],
+        "severity": "required"
+      },
+      {
+        "id": "criterion-2",
+        "must": "Return evidence sufficient for an independent acceptance review",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "residual-risks",
+          "no-staged-files",
+          "validation-output"
+        ],
+        "severity": "required"
+      }
+    ],
+    "runtimeChecks": [
+      {
+        "id": "attestation",
+        "status": "failed",
+        "message": "Structured acceptance report not found."
+      }
+    ],
+    "verifyRuns": [],
+    "childReportParseError": "Structured acceptance report not found."
+  },
+  "launchContractDigest": "2a7d1d9af8d31d6591a39b394fbd18fdf9490c7d38117ed15cd7f5d570483115",
+  "transcriptPath": "/home/sergio/Escritorio/sure/.pi-subagents/artifacts/b2c4631b-2004-471c-b56f-43ab343bef2a_gentle-ai-worker_transcript.jsonl",
+  "skills": [],
+  "timestamp": 1785733914250
+}

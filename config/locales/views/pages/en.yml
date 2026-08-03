@@ -15,8 +15,18 @@ en:
       welcome: "Welcome back, %{name}"
       subtitle: "Here's what's happening with your finances"
       new: "New"
+      display_currency: "Display currency"
       drag_to_reorder: "Drag to reorder section"
       toggle_section: "Toggle section visibility"
+      period:
+        start_date: "Start date"
+        end_date: "End date"
+        apply: "Apply"
+      category_transactions:
+        placeholder_title: "Select a category"
+        placeholder_description: "Click an income or expense category to see its records here."
+        count: "%{count} records"
+        empty: "No records found for this category and period."
       net_worth_chart:
         data_not_available: Data not available for the selected period
         title: Net Worth
@@ -51,6 +61,11 @@ en:
         value: "Value"
         return: "Return"
         period_activity: "%{period} Activity"
+        reconciliation: "Reconciliation"
+        holdings_value: "Holdings value"
+        cash_balance: "Cash / unlisted accounts"
+        unreconciled_delta: "Unreconciled difference"
+        total_portfolio: "Total portfolio"
         contributions: "Contributions"
         withdrawals: "Withdrawals"
         trades: "Trades"

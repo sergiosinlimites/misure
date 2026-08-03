@@ -119,3 +119,7 @@ scripts/
 .worktrees/
 .security-key
 logs/security/
+
+temporal/
+# Local Pi runtime state
+.atl/

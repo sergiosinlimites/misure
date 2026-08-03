@@ -29,6 +29,20 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal Date.current, period.end_date
   end
 
+  test "from_key returns last 60 days period" do
+    period = Period.from_key("last_60_days")
+
+    assert_equal 60.days.ago.to_date, period.start_date
+    assert_equal Date.current, period.end_date
+    assert_equal "60D", period.label_short
+    assert_equal "Last 60 Days", period.label
+  end
+
+  test "as_options_with_custom includes custom option" do
+    assert_includes Period.as_options_with_custom, [ "60D", "last_60_days" ]
+    assert_includes Period.as_options_with_custom, [ "Custom", "custom" ]
+  end
+
   test "from_key with invalid key and no fallback raises error" do
     error = assert_raises(Period::InvalidKeyError) do
       Period.from_key("invalid_key")

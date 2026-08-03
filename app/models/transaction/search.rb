@@ -88,11 +88,11 @@ class Transaction::Search
                   .take
 
         Totals.new(
-          count: result.transactions_count.to_i,
-          income_money: Money.new(result.income_total, family.currency),
-          expense_money: Money.new(result.expense_total, family.currency),
-          transfer_inflow_money: Money.new(result.transfer_inflow_total, family.currency),
-          transfer_outflow_money: Money.new(result.transfer_outflow_total, family.currency)
+          count: result&.transactions_count.to_i,
+          income_money: Money.new(result&.income_total || 0, family.currency),
+          expense_money: Money.new(result&.expense_total || 0, family.currency),
+          transfer_inflow_money: Money.new(result&.transfer_inflow_total || 0, family.currency),
+          transfer_outflow_money: Money.new(result&.transfer_outflow_total || 0, family.currency)
         )
       end
     end

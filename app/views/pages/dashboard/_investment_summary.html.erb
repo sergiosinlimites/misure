@@ -1,4 +1,4 @@
-<%# locals: (investment_statement:, period:, **args) %>
+<%# locals: (investment_statement:, period:, display_currency: Current.family.currency, **args) %>
 
 <% if investment_statement.investment_accounts.any? %>
   <div id="investment-summary" class="space-y-4">
@@ -17,11 +17,43 @@
           <div class="flex items-center gap-2 text-sm">
             <span class="text-secondary"><%= t(".total_return") %>:</span>
             <span class="font-medium privacy-sensitive" style="color: <%= trend.color %>">
-              <%= format_money(Money.new(trend.value, Current.family.currency)) %>
+              <%= format_money(Money.new(trend.value, investment_statement.currency)) %>
               (<%= trend.percent_formatted %>)
             </span>
           </div>
         <% end %>
+      </div>
+
+      <div class="shrink-0">
+        <%= render "pages/dashboard/period_selector", period: period, display_currency: display_currency %>
+      </div>
+    </div>
+
+    <%# Reconciliation breakdown explaining the portfolio total %>
+    <% recon = investment_statement.reconciliation_components %>
+    <div class="bg-container-inset rounded-xl p-1 mx-4">
+      <div class="px-4 py-2 flex items-center uppercase text-xs font-medium text-secondary">
+        <%= t(".reconciliation") %>
+      </div>
+      <div class="rounded-lg bg-container font-medium text-sm divide-y divide-divider">
+        <div class="px-4 py-2 flex items-center justify-between">
+          <span class="text-secondary"><%= t(".holdings_value") %></span>
+          <span class="privacy-sensitive"><%= format_money(recon[:holdings]) %></span>
+        </div>
+        <div class="px-4 py-2 flex items-center justify-between">
+          <span class="text-secondary"><%= t(".cash_balance") %></span>
+          <span class="privacy-sensitive"><%= format_money(recon[:cash]) %></span>
+        </div>
+        <% if recon[:unreconciled_delta].amount.nonzero? %>
+          <div class="px-4 py-2 flex items-center justify-between">
+            <span class="text-secondary"><%= t(".unreconciled_delta") %></span>
+            <span class="privacy-sensitive"><%= format_money(recon[:unreconciled_delta]) %></span>
+          </div>
+        <% end %>
+        <div class="px-4 py-2 flex items-center justify-between font-medium">
+          <span><%= t(".total_portfolio") %></span>
+          <span class="privacy-sensitive"><%= format_money(recon[:portfolio]) %></span>
+        </div>
       </div>
     </div>
 
@@ -63,6 +95,12 @@
 
                 <td class="p-4 text-right privacy-sensitive">
                   <%= format_money(holding.amount_money) %>
+                  <% if holding.currency != investment_statement.currency %>
+                    <% converted_amount = holding.amount_money.exchange_to(investment_statement.currency, date: holding.date, fallback_rate: 1) %>
+                    <p class="text-xs text-secondary font-normal">
+                      ≈ <%= format_money(converted_amount) %>
+                    </p>
+                  <% end %>
                 </td>
 
                 <td class="p-4 text-right">

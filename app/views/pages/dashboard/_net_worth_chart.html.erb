@@ -1,4 +1,4 @@
-<%# locals: (balance_sheet:, period:, **args) %>
+<%# locals: (balance_sheet:, period:, display_currency: Current.family.currency, **args) %>
 
 <div id="net-worth-chart">
   <% series = balance_sheet.net_worth_series(period: period) %>
@@ -6,7 +6,7 @@
     <div class="space-y-2">
       <% if series.trend.present? %>
         <p class="text-primary -space-x-0.5 text-3xl font-medium privacy-sensitive <%= "animate-pulse" if balance_sheet.syncing? %>">
-          <%= series.trend.current.format %>
+          <%= balance_sheet.net_worth_money.format %>
         </p>
         <%= render partial: "shared/trend_change", locals: { trend: series.trend, comparison_label: period.comparison_label } %>
       <% else %>
@@ -14,13 +14,7 @@
       <% end %>
     </div>
 
-    <%= form_with url: root_path, method: :get, data: { controller: "auto-submit-form", turbo_frame: "_top" } do |form| %>
-      <%= form.select :period,
-                    Period.as_options,
-                    { selected: period.key },
-                    data: { "auto-submit-form-target": "auto" },
-                    class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm pr-7 cursor-pointer text-primary focus:outline-hidden focus:ring-0" %>
-    <% end %>
+    <%= render "pages/dashboard/period_selector", period: period, display_currency: display_currency %>
   </div>
 
   <% if series.any? %>

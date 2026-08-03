@@ -15,8 +15,18 @@ es:
       welcome: "Bienvenido de nuevo, %{name}"
       subtitle: "Esto es lo que está pasando con tus finanzas"
       new: "Nuevo"
+      display_currency: "Moneda de visualización"
       drag_to_reorder: "Arrastra para reordenar la sección"
       toggle_section: "Alternar visibilidad de la sección"
+      period:
+        start_date: "Fecha inicial"
+        end_date: "Fecha final"
+        apply: "Aplicar"
+      category_transactions:
+        placeholder_title: "Selecciona una categoría"
+        placeholder_description: "Haz click en una categoría de ingreso o egreso para ver sus registros aquí."
+        count: "%{count} registros"
+        empty: "No se encontraron registros para esta categoría y periodo."
       net_worth_chart:
         data_not_available: Datos no disponibles para el período seleccionado
         title: Patrimonio neto
@@ -51,6 +61,11 @@ es:
         value: "Valor"
         return: "Rentabilidad"
         period_activity: "Actividad de %{period}"
+        reconciliation: "Conciliación"
+        holdings_value: "Valor en activos"
+        cash_balance: "Efectivo / cuentas sin listar"
+        unreconciled_delta: "Diferencia sin conciliar"
+        total_portfolio: "Portafolio total"
         contributions: "Aportaciones"
         withdrawals: "Retiradas"
         trades: "Operaciones"

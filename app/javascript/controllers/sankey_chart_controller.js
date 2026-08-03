@@ -8,7 +8,11 @@ export default class extends Controller {
     data: Object,
     nodeWidth: { type: Number, default: 15 },
     nodePadding: { type: Number, default: 20 },
-    currencySymbol: { type: String, default: "$" }
+    currencySymbol: { type: String, default: "$" },
+    detailUrl: String,
+    startDate: String,
+    endDate: String,
+    displayCurrency: String,
   };
 
   // Visual constants
@@ -318,7 +322,7 @@ export default class extends Controller {
 
     // Hover on node rectangles (not just text)
     nodeGroups.selectAll("path")
-      .style("cursor", "default")
+      .style("cursor", d => d.clickable && this.hasDetailUrlValue ? "pointer" : "default")
       .on("mouseenter", (event, d) => {
         const connectedLinks = sankeyData.links.filter(l => l.source === d || l.target === d);
         applyHover(connectedLinks);
@@ -328,9 +332,11 @@ export default class extends Controller {
       .on("mouseleave", () => {
         resetHover();
         this.#hideTooltip();
-      });
+      })
+      .on("click", (event, d) => this.#handleNodeClick(event, d));
 
     nodeGroups.selectAll("text")
+      .style("cursor", d => d.clickable && this.hasDetailUrlValue ? "pointer" : "default")
       .on("mouseenter", (event, d) => {
         const connectedLinks = sankeyData.links.filter(l => l.source === d || l.target === d);
         applyHover(connectedLinks);
@@ -340,7 +346,74 @@ export default class extends Controller {
       .on("mouseleave", () => {
         resetHover();
         this.#hideTooltip();
+      })
+      .on("click", (event, d) => this.#handleNodeClick(event, d));
+  }
+
+  #handleNodeClick(event, node) {
+    if (!this.hasDetailUrlValue || !node.clickable || !node.category_id) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const panel = this.#detailPanel();
+    if (!panel) return;
+
+    panel.innerHTML = this.#loadingMarkup(node.name);
+
+    const url = new URL(this.detailUrlValue, window.location.origin);
+    url.searchParams.set("period", "custom");
+    url.searchParams.set("start_date", this.startDateValue);
+    url.searchParams.set("end_date", this.endDateValue);
+    url.searchParams.set("display_currency", this.displayCurrencyValue);
+    url.searchParams.set("category_id", node.category_id);
+    url.searchParams.set("classification", node.classification);
+
+    fetch(url, {
+      headers: {
+        "Accept": "text/html",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    })
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+      })
+      .then(html => {
+        panel.innerHTML = html;
+      })
+      .catch(() => {
+        panel.innerHTML = this.#errorMarkup();
       });
+  }
+
+  #detailPanel() {
+    return this.element.closest("dialog")?.querySelector("[data-cashflow-detail-panel]");
+  }
+
+  #loadingMarkup(categoryName) {
+    return `
+      <div class="h-full flex items-center justify-center p-6 text-center">
+        <div class="space-y-2">
+          <div class="mx-auto h-5 w-5 rounded-full border-2 border-secondary border-t-transparent animate-spin"></div>
+          <p class="text-sm text-secondary">Loading ${this.#escapeHtml(categoryName)}…</p>
+        </div>
+      </div>
+    `;
+  }
+
+  #errorMarkup() {
+    return `
+      <div class="h-full flex items-center justify-center p-6 text-center">
+        <p class="text-sm text-secondary">Could not load category details.</p>
+      </div>
+    `;
+  }
+
+  #escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value || "";
+    return div.innerHTML;
   }
 
   // Tooltip methods

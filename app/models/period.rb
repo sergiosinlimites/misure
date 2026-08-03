@@ -46,6 +46,12 @@ class Period
       label: "Last 30 Days",
       comparison_label: "vs. last 30 days"
     },
+    "last_60_days" => {
+      date_range: -> { [ 60.days.ago.to_date, Date.current ] },
+      label_short: "60D",
+      label: "Last 60 Days",
+      comparison_label: "vs. last 60 days"
+    },
     "last_90_days" => {
       date_range: -> { [ 90.days.ago.to_date, Date.current ] },
       label_short: "90D",
@@ -115,6 +121,10 @@ class Period
 
     def as_options
       all.map { |period| [ period.label_short, period.key ] }
+    end
+
+    def as_options_with_custom
+      as_options + [ [ "Custom", "custom" ] ]
     end
 
     def current_month_for(family)

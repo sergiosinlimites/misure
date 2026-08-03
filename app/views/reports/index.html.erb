@@ -89,11 +89,38 @@
       <% end %>
     <% end %>
 
-    <%# Period Display %>
-    <div class="text-sm text-subdued">
-      <%= t("reports.index.showing_period",
-            start: @start_date.strftime("%b %-d, %Y"),
-            end: @end_date.strftime("%b %-d, %Y")) %>
+    <%# Period Display + Monthly navigation %>
+    <div class="flex items-center gap-3">
+      <% if @period_type == :monthly %>
+        <%= link_to reports_path(monthly_previous_params),
+                  aria: { label: t("reports.index.previous_month") },
+                  class: "inline-flex items-center justify-center rounded-lg border border-secondary px-2 py-1 text-sm text-primary hover:bg-surface-hover" do %>
+          <%= icon("chevron-left", size: "sm") %>
+          <span class="sr-only"><%= t("reports.index.previous_month") %></span>
+        <% end %>
+      <% end %>
+
+      <div class="text-sm text-subdued">
+        <%= t("reports.index.showing_period",
+              start: @start_date.strftime("%b %-d, %Y"),
+              end: @end_date.strftime("%b %-d, %Y")) %>
+      </div>
+
+      <% if @period_type == :monthly %>
+        <% if monthly_next_disabled? %>
+          <span aria-disabled="true" class="inline-flex items-center justify-center rounded-lg border border-secondary px-2 py-1 text-sm text-secondary opacity-50 cursor-not-allowed">
+            <%= icon("chevron-right", size: "sm") %>
+            <span class="sr-only"><%= t("reports.index.next_month") %></span>
+          </span>
+        <% else %>
+          <%= link_to reports_path(monthly_next_params),
+                    aria: { label: t("reports.index.next_month") },
+                    class: "inline-flex items-center justify-center rounded-lg border border-secondary px-2 py-1 text-sm text-primary hover:bg-surface-hover" do %>
+            <%= icon("chevron-right", size: "sm") %>
+            <span class="sr-only"><%= t("reports.index.next_month") %></span>
+          <% end %>
+        <% end %>
+      <% end %>
     </div>
   </div>
 <% end %>

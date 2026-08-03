@@ -1,0 +1,73 @@
+<%# locals: (category:, classification:, transactions:, transactions_count:, transactions_total:, period:, display_currency:) %>
+
+<div class="h-full flex flex-col">
+  <div class="border-b border-divider p-4 space-y-2">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded-full flex items-center justify-center"
+        style="
+          background-color: color-mix(in oklab, <%= category.color %> 12%, transparent);
+          color: <%= category.color %>;">
+        <% if category.lucide_icon.present? %>
+          <%= icon(category.lucide_icon, color: "current", size: "sm") %>
+        <% else %>
+          <%= render DS::FilledIcon.new(
+            variant: :text,
+            hex_color: category.color,
+            text: category.name,
+            size: "sm",
+            rounded: true
+          ) %>
+        <% end %>
+      </div>
+
+      <div class="min-w-0">
+        <p class="text-xs uppercase font-medium text-secondary"><%= classification == "income" ? t("transactions.search.filters.types.income", default: "Income") : t("transactions.search.filters.types.expense", default: "Expense") %></p>
+        <h3 class="text-primary font-medium truncate"><%= category.name %></h3>
+      </div>
+    </div>
+
+    <div class="flex items-end justify-between gap-3">
+      <div>
+        <p class="text-xs text-secondary"><%= period.comparison_label %></p>
+        <p class="text-xl font-medium text-primary privacy-sensitive"><%= format_money(transactions_total) %></p>
+      </div>
+      <p class="text-sm text-secondary">
+        <%= t("pages.dashboard.category_transactions.count", count: transactions_count, default: "%{count} records") %>
+      </p>
+    </div>
+  </div>
+
+  <% if transactions.any? %>
+    <div class="overflow-y-auto divide-y divide-divider">
+      <% transactions.each do |transaction| %>
+        <% entry = transaction.entry %>
+        <%= link_to entry_path(entry),
+              data: { turbo_frame: "drawer", turbo_prefetch: false },
+              class: "block p-4 hover:bg-container-inset transition-colors" do %>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <p class="font-medium text-sm text-primary truncate"><%= entry.name %></p>
+              <p class="text-xs text-secondary truncate">
+                <%= l(entry.date, format: :long) %>
+                <span class="mx-1">&middot;</span>
+                <%= entry.account.name %>
+                <% if transaction.merchant.present? %>
+                  <span class="mx-1">&middot;</span>
+                  <%= transaction.merchant.name %>
+                <% end %>
+              </p>
+            </div>
+
+            <p class="font-medium text-sm text-primary whitespace-nowrap privacy-sensitive">
+              <%= format_money(entry.amount_money.abs) %>
+            </p>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="flex-1 flex items-center justify-center p-6 text-center">
+      <p class="text-sm text-secondary"><%= t("pages.dashboard.category_transactions.empty", default: "No records found for this category and period.") %></p>
+    </div>
+  <% end %>
+</div>

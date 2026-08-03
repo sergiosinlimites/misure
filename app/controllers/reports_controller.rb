@@ -1,6 +1,8 @@
 class ReportsController < ApplicationController
   include Periodable
 
+  helper_method :monthly_previous_params, :monthly_next_params, :monthly_next_disabled?
+
   # Allow API key authentication for exports (for Google Sheets integration)
   # Note: We run authentication_for_export which handles both session and API key auth
   skip_authentication only: :export_transactions
@@ -96,6 +98,8 @@ class ReportsController < ApplicationController
 
       # Validate and fix date range if end_date is before start_date
       validate_and_fix_date_range(show_flash: show_flash)
+      # Clamp monthly navigation to the current calendar month (no future months)
+      clamp_monthly_future!
 
       # Build the period
       @period = Period.custom(start_date: @start_date, end_date: @end_date)
@@ -257,11 +261,43 @@ class ReportsController < ApplicationController
     end
 
     def build_previous_period
-      duration = (@end_date - @start_date).to_i
-      previous_end = @start_date - 1.day
-      previous_start = previous_end - duration.days
+      if @period_type == :monthly
+        previous_month = @start_date.prev_month
+        Period.custom(start_date: previous_month.beginning_of_month.to_date, end_date: previous_month.end_of_month.to_date)
+      else
+        duration = (@end_date - @start_date).to_i
+        previous_end = @start_date - 1.day
+        previous_start = previous_end - duration.days
 
-      Period.custom(start_date: previous_start, end_date: previous_end)
+        Period.custom(start_date: previous_start, end_date: previous_end)
+      end
+    end
+
+    # Normalizes monthly navigation so the selected month never starts after the
+    # current calendar month, preventing future-month reports via crafted URLs.
+    def clamp_monthly_future!
+      return unless @period_type == :monthly
+
+      current_month_start = Date.current.beginning_of_month.to_date
+      return if @start_date <= current_month_start
+
+      @start_date = current_month_start
+      @end_date = Date.current
+    end
+
+    # Month navigation link params for the Reports index view (Monthly only).
+    def monthly_previous_params
+      prev = @start_date.prev_month
+      { period_type: :monthly, start_date: prev.beginning_of_month.to_date, end_date: prev.end_of_month.to_date }
+    end
+
+    def monthly_next_params
+      nxt = @start_date.next_month
+      { period_type: :monthly, start_date: nxt.beginning_of_month.to_date, end_date: nxt.end_of_month.to_date }
+    end
+
+    def monthly_next_disabled?
+      @period_type == :monthly && @start_date.next_month.beginning_of_month > Date.current.beginning_of_month
     end
 
     def build_summary_metrics

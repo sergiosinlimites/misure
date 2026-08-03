@@ -1,0 +1,21 @@
+<%# locals: (period:, display_currency:) %>
+
+<% currency_options = Money::Currency.as_options.map { |currency| [ "#{currency.iso_code} · #{currency.symbol}", currency.iso_code ] } %>
+
+<%= form_with url: root_path,
+              method: :get,
+              data: { controller: "auto-submit-form", turbo_frame: "_top" },
+              class: "hidden md:block" do |form| %>
+  <%= form.hidden_field :period, value: period.key || "custom" %>
+  <% if period.key.blank? %>
+    <%= form.hidden_field :start_date, value: period.start_date %>
+    <%= form.hidden_field :end_date, value: period.end_date %>
+  <% end %>
+
+  <%= form.select :display_currency,
+        currency_options,
+        { selected: display_currency },
+        data: { "auto-submit-form-target": "auto" },
+        class: "bg-container border border-secondary font-medium rounded-lg px-3 py-2 text-sm pr-7 cursor-pointer text-primary focus:outline-hidden focus:ring-0",
+        aria: { label: t("pages.dashboard.display_currency", default: "Display currency") } %>
+<% end %>
